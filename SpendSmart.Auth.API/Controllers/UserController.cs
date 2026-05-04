@@ -18,6 +18,10 @@ namespace SpendSmart.Auth.API.Controllers
 
         public record RegisterRequest(string FullName, string Email, string Password, string Currency);
         public record LoginRequest(string Email, string Password);
+        public record UpdateProfileRequest(string? FullName, string? AvatarUrl);
+        public record ChangePasswordRequest(string OldPassword, string NewPassword);
+        public record UpdateCurrencyRequest(string Currency);
+        public record DeleteAccountRequest(string Password);
 
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)
@@ -35,6 +39,14 @@ namespace SpendSmart.Auth.API.Controllers
             return Ok(new { Token = token });
         }
 
+        [HttpPost("login/admin")]
+        public async Task<IActionResult> AdminLogin([FromBody] LoginRequest request)
+        {
+            var token = await _userService.AdminLoginAsync(request.Email, request.Password);
+            if (token == null) return Unauthorized(new { Message = "Invalid admin credentials or insufficient permissions." });
+            return Ok(new { Token = token });
+        }
+
         [Authorize]
         [HttpGet("profile")]
         public async Task<IActionResult> GetProfile()
@@ -45,7 +57,76 @@ namespace SpendSmart.Auth.API.Controllers
             var user = await _userService.GetUserByIdAsync(userId);
             if (user == null) return NotFound();
 
-            return Ok(new { user.UserId, user.FullName, user.Email, user.Currency });
+            return Ok(new { user.UserId, user.FullName, user.Email, user.Currency, user.AvatarUrl });
+        }
+
+        [Authorize]
+        [HttpPut("profile")]
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
+        {
+            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var success = await _userService.UpdateProfileAsync(userId, request.FullName, request.AvatarUrl);
+            return success ? Ok() : BadRequest();
+        }
+
+        [Authorize]
+        [HttpPut("password")]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+        {
+            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var success = await _userService.ChangePasswordAsync(userId, request.OldPassword, request.NewPassword);
+            return success ? Ok() : BadRequest(new { Message = "Incorrect old password." });
+        }
+
+        [Authorize]
+        [HttpPut("currency")]
+        public async Task<IActionResult> UpdateCurrency([FromBody] UpdateCurrencyRequest request)
+        {
+            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var success = await _userService.UpdateCurrencyAsync(userId, request.Currency);
+            return success ? Ok() : BadRequest();
+        }
+
+        [Authorize]
+        [HttpDelete("deactivate")]
+        public async Task<IActionResult> Deactivate()
+        {
+            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var success = await _userService.DeactivateAccountAsync(userId);
+            return success ? Ok() : BadRequest();
+        }
+
+        [Authorize]
+        [HttpPost("me/delete")]
+        public async Task<IActionResult> DeleteMe([FromBody] DeleteAccountRequest request)
+        {
+            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var success = await _userService.DeleteAccountAsync(userId, request.Password);
+            return success ? Ok() : BadRequest(new { Message = "Incorrect password." });
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpGet("all")]
+        public async Task<IActionResult> GetAllUsers()
+        {
+            var users = await _userService.GetAllUsersAsync();
+            return Ok(users);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{userId}")]
+        public async Task<IActionResult> DeleteUser(int userId)
+        {
+            var success = await _userService.DeleteAccountAsync(userId);
+            return success ? Ok() : NotFound();
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{userId}/suspend")]
+        public async Task<IActionResult> SuspendUser(int userId)
+        {
+            var success = await _userService.DeactivateAccountAsync(userId);
+            return success ? Ok() : NotFound();
         }
     }
 }
