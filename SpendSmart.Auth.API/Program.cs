@@ -41,12 +41,15 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddHttpClient();
 
+builder.Services.AddDistributedMemoryCache();
 
-// MassTransit In-Memory Configuration
+
+// MassTransit Redis Configuration
 builder.Services.AddMassTransit(x =>
 {
-    x.UsingInMemory((context, cfg) =>
+    x.UsingRedis((context, cfg) =>
     {
+        cfg.Host(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379");
         cfg.ConfigureEndpoints(context);
     });
 });
@@ -79,6 +82,22 @@ try
             await userRepo.SaveChangesAsync();
             Console.WriteLine("[SEED] Admin user created: admin@spendsmart.com / AdminPassword123!");
         }
+
+        var normalEmail = "user@spendsmart.com";
+        if (!await userRepo.ExistsByEmailAsync(normalEmail))
+        {
+            var user = new User
+            {
+                FullName = "Standard User",
+                Email = normalEmail,
+                Role = "User",
+                Currency = "USD"
+            };
+            user.PasswordHash = passwordHasher.HashPassword(user, "UserPassword123!");
+            await userRepo.AddUserAsync(user);
+            await userRepo.SaveChangesAsync();
+            Console.WriteLine("[SEED] Normal user created: user@spendsmart.com / UserPassword123!");
+        }
     }
 }
 catch (Exception ex)
@@ -98,3 +117,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+
+

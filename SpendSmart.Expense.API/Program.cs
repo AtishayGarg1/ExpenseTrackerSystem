@@ -25,6 +25,8 @@ builder.Services.AddScoped<IExpenseRepository, ExpenseRepository>();
 builder.Services.AddScoped<IExpenseService, ExpenseService>();
 builder.Services.AddHttpClient();
 
+builder.Services.AddDistributedMemoryCache();
+
 // Enable validation of JWT Tokens
 var key = Encoding.ASCII.GetBytes(builder.Configuration["Jwt:Secret"] ?? "SuperSecretKeyForSpendSmart123456789!");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -41,11 +43,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// MassTransit In-Memory Configuration
+// MassTransit Redis Configuration
 builder.Services.AddMassTransit(x =>
 {
-    x.UsingInMemory((context, cfg) =>
+    x.UsingRedis((context, cfg) =>
     {
+        cfg.Host(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379");
         cfg.ConfigureEndpoints(context);
     });
 });
@@ -77,3 +80,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+
+

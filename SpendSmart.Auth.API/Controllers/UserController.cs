@@ -10,10 +10,12 @@ namespace SpendSmart.Auth.API.Controllers
     public class UserController : ControllerBase
     {
         private readonly IUserService _userService;
+        private readonly SpendSmart.Auth.API.Data.AuthDbContext _context;
 
-        public UserController(IUserService userService)
+        public UserController(IUserService userService, SpendSmart.Auth.API.Data.AuthDbContext context)
         {
             _userService = userService;
+            _context = context;
         }
 
         public record RegisterRequest(string FullName, string Email, string Password, string Currency);
@@ -117,7 +119,12 @@ namespace SpendSmart.Auth.API.Controllers
         [HttpDelete("{userId}")]
         public async Task<IActionResult> DeleteUser(int userId)
         {
+            var userToDelete = await _userService.GetUserByIdAsync(userId);
             var success = await _userService.DeleteAccountAsync(userId);
+            if (success)
+            {
+                await LogAuditAction("Delete User", $"Deleted user {userToDelete?.Email} (ID: {userId})");
+            }
             return success ? Ok() : NotFound();
         }
 
@@ -125,8 +132,39 @@ namespace SpendSmart.Auth.API.Controllers
         [HttpPut("{userId}/suspend")]
         public async Task<IActionResult> SuspendUser(int userId)
         {
+            var userToSuspend = await _userService.GetUserByIdAsync(userId);
             var success = await _userService.DeactivateAccountAsync(userId);
+            if (success)
+            {
+                await LogAuditAction("Suspend User", $"Suspended user {userToSuspend?.Email} (ID: {userId})");
+            }
             return success ? Ok() : NotFound();
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{userId}/unsuspend")]
+        public async Task<IActionResult> UnsuspendUser(int userId)
+        {
+            var userToUnsuspend = await _userService.GetUserByIdAsync(userId);
+            var success = await _userService.ActivateAccountAsync(userId);
+            if (success)
+            {
+                await LogAuditAction("Unsuspend User", $"Unsuspended user {userToUnsuspend?.Email} (ID: {userId})");
+            }
+            return success ? Ok() : NotFound();
+        }
+
+        private async Task LogAuditAction(string action, string data)
+        {
+            var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "Admin";
+            _context.AuditLogs.Add(new Entities.AuditLog
+            {
+                Action = action,
+                Actor = adminEmail,
+                Timestamp = DateTime.UtcNow,
+                Data = data
+            });
+            await _context.SaveChangesAsync();
         }
     }
 }

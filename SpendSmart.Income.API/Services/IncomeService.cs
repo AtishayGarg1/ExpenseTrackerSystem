@@ -1,6 +1,8 @@
 using SpendSmart.Income.API.Entities;
 using SpendSmart.Income.API.Repositories;
 using System.Text.Json;
+using MassTransit;
+using SpendSmart.Shared.Events;
 
 namespace SpendSmart.Income.API.Services
 {
@@ -9,12 +11,14 @@ namespace SpendSmart.Income.API.Services
         private readonly IIncomeRepository _incomeRepository;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IPublishEndpoint _publishEndpoint;
 
-        public IncomeService(IIncomeRepository incomeRepository, IHttpClientFactory httpClientFactory, IHttpContextAccessor httpContextAccessor)
+        public IncomeService(IIncomeRepository incomeRepository, IHttpClientFactory httpClientFactory, IHttpContextAccessor httpContextAccessor, IPublishEndpoint publishEndpoint)
         {
             _incomeRepository = incomeRepository;
             _httpClientFactory = httpClientFactory;
             _httpContextAccessor = httpContextAccessor;
+            _publishEndpoint = publishEndpoint;
         }
 
         public async Task<Entities.Income?> AddIncomeAsync(int userId, string source, decimal amount, string currency, string description, DateTime date, bool isRecurring, string? recurrenceType)
@@ -33,6 +37,17 @@ namespace SpendSmart.Income.API.Services
 
             await _incomeRepository.AddIncomeAsync(income);
             await _incomeRepository.SaveChangesAsync();
+
+            // Publish Event to Report API
+            await _publishEndpoint.Publish<IncomeAddedEvent>(new
+            {
+                income.IncomeId,
+                income.UserId,
+                income.Source,
+                income.Amount,
+                income.Date
+            });
+
             return income;
         }
 

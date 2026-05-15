@@ -1,6 +1,8 @@
+using SpendSmart.Expense.API.Repositories;
+using Microsoft.Extensions.Caching.Distributed;
+using System.Text.Json;
 using MassTransit;
 using SpendSmart.Shared.Events;
-using SpendSmart.Expense.API.Repositories;
 
 namespace SpendSmart.Expense.API.Services
 {
@@ -8,11 +10,15 @@ namespace SpendSmart.Expense.API.Services
     {
         private readonly IExpenseRepository _expenseRepository;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IDistributedCache _cache;
+        private readonly IPublishEndpoint _publishEndpoint;
 
-        public ExpenseService(IExpenseRepository expenseRepository, IHttpClientFactory httpClientFactory)
+        public ExpenseService(IExpenseRepository expenseRepository, IHttpClientFactory httpClientFactory, IDistributedCache cache, IPublishEndpoint publishEndpoint)
         {
             _expenseRepository = expenseRepository;
             _httpClientFactory = httpClientFactory;
+            _cache = cache;
+            _publishEndpoint = publishEndpoint;
         }
 
         public async Task<Entities.Expense?> AddExpenseAsync(int userId, int categoryId, decimal amount, string currency, string description, DateTime date, string paymentMode, string tags, bool isRecurring)
@@ -32,6 +38,19 @@ namespace SpendSmart.Expense.API.Services
 
             await _expenseRepository.AddExpenseAsync(expense);
             await _expenseRepository.SaveChangesAsync();
+
+            // Publish Event to Report API
+            await _publishEndpoint.Publish<ExpenseAddedEvent>(new
+            {
+                expense.ExpenseId,
+                expense.UserId,
+                expense.CategoryId,
+                expense.Amount,
+                expense.Date
+            });
+
+            // Invalidate cache
+            await _cache.RemoveAsync($"expenses_user_{userId}");
 
             // Notify Budget Service directly via HTTP
             try
@@ -60,7 +79,23 @@ namespace SpendSmart.Expense.API.Services
 
         public async Task<List<Entities.Expense>> GetExpensesByUserAsync(int userId)
         {
-            return await _expenseRepository.FindByUserIdAsync(userId);
+            var cacheKey = $"expenses_user_{userId}";
+            var cachedData = await _cache.GetStringAsync(cacheKey);
+
+            if (!string.IsNullOrEmpty(cachedData))
+            {
+                return JsonSerializer.Deserialize<List<Entities.Expense>>(cachedData) ?? new List<Entities.Expense>();
+            }
+
+            var expenses = await _expenseRepository.FindByUserIdAsync(userId);
+            
+            var options = new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
+            };
+            await _cache.SetStringAsync(cacheKey, JsonSerializer.Serialize(expenses), options);
+
+            return expenses;
         }
 
         public async Task<List<Entities.Expense>> GetByCategoryAsync(int userId, int categoryId)

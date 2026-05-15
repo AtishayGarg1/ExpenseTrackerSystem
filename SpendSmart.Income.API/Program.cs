@@ -5,13 +5,23 @@ using SpendSmart.Income.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-
+using MassTransit;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// MassTransit Redis Configuration
+builder.Services.AddMassTransit(x =>
+{
+    x.UsingRedis((context, cfg) =>
+    {
+        cfg.Host(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379");
+        cfg.ConfigureEndpoints(context);
+    });
+});
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddHttpClient("ExpenseApi", client =>
@@ -27,6 +37,8 @@ builder.Services.AddDbContext<IncomeDbContext>(options =>
 
 builder.Services.AddScoped<IIncomeRepository, IncomeRepository>();
 builder.Services.AddScoped<IIncomeService, IncomeService>();
+
+builder.Services.AddDistributedMemoryCache();
 
 // Enable validation of JWT Tokens
 var key = Encoding.ASCII.GetBytes(builder.Configuration["Jwt:Secret"] ?? "SuperSecretKeyForSpendSmart123456789!");
@@ -71,3 +83,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+
+

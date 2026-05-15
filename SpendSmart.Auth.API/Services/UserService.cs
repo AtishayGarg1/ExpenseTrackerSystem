@@ -17,13 +17,15 @@ namespace SpendSmart.Auth.API.Services
         private readonly IPasswordHasher<User> _passwordHasher;
         private readonly IConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IPublishEndpoint _publishEndpoint;
 
-        public UserService(IUserRepository userRepository, IPasswordHasher<User> passwordHasher, IConfiguration configuration, IHttpClientFactory httpClientFactory)
+        public UserService(IUserRepository userRepository, IPasswordHasher<User> passwordHasher, IConfiguration configuration, IHttpClientFactory httpClientFactory, IPublishEndpoint publishEndpoint)
         {
             _userRepository = userRepository;
             _passwordHasher = passwordHasher;
             _configuration = configuration;
             _httpClientFactory = httpClientFactory;
+            _publishEndpoint = publishEndpoint;
         }
 
         public async Task<User?> RegisterAsync(string fullName, string email, string password, string currency)
@@ -43,6 +45,14 @@ namespace SpendSmart.Auth.API.Services
 
             await _userRepository.AddUserAsync(user);
             await _userRepository.SaveChangesAsync();
+
+            await _publishEndpoint.Publish<UserRegisteredEvent>(new
+            {
+                user.UserId,
+                user.Email,
+                user.FullName,
+                PreferredCurrency = user.Currency
+            });
 
             return user;
         }
@@ -128,6 +138,16 @@ namespace SpendSmart.Auth.API.Services
             if (user == null) return false;
 
             user.IsActive = false;
+            await _userRepository.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<bool> ActivateAccountAsync(int userId)
+        {
+            var user = await _userRepository.FindByUserIdAsync(userId);
+            if (user == null) return false;
+
+            user.IsActive = true;
             await _userRepository.SaveChangesAsync();
             return true;
         }

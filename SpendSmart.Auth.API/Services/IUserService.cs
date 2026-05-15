@@ -12,6 +12,7 @@ namespace SpendSmart.Auth.API.Services
         Task<bool> ChangePasswordAsync(int userId, string oldPassword, string newPassword);
         Task<bool> UpdateCurrencyAsync(int userId, string currency);
         Task<bool> DeactivateAccountAsync(int userId);
+        Task<bool> ActivateAccountAsync(int userId);
         Task<bool> DeleteAccountAsync(int userId, string? password = null);
         Task<List<User>> GetActiveUsersAsync();
         Task<List<User>> GetAllUsersAsync();

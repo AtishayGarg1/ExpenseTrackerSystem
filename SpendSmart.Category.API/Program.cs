@@ -25,6 +25,8 @@ builder.Services.AddDbContext<CategoryDbContext>(options =>
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 
+builder.Services.AddDistributedMemoryCache();
+
 // Enable validation of JWT Tokens
 var key = Encoding.ASCII.GetBytes(builder.Configuration["Jwt:Secret"] ?? "SuperSecretKeyForSpendSmart123456789!");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -79,3 +81,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+
+
